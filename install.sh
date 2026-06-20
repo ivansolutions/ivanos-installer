@@ -2,15 +2,13 @@
 set -euo pipefail
 
 # ============================================================
-#  IvanOS — Phase 1 «Starter»  (установщик одной командой)
+#  n8n Server — автоустановка одной командой
 #  Ставит: Docker + PostgreSQL + n8n + fail2ban на чистый сервер.
-#  Просто и автоматически. БЕЗ SSH-ключей / харднинга (это Phase 2).
+#  Просто и автоматически.
 #
 #  Запуск на свежем Ubuntu 22.04/24.04 (под root):
-#    curl -fsSL https://raw.githubusercontent.com/ivansolutions/ivanos-installer/main/install.sh | sudo bash
+#    curl -fsSL <URL>/install.sh | sudo bash
 # ============================================================
-
-APP_DIR="/opt/ivanos-n8n"
 
 say(){ echo; echo "▶ $*"; }
 ok(){  echo "  ✓ $*"; }
@@ -27,6 +25,19 @@ case "${VERSION_ID:-}" in
   *) warn "Проверено на Ubuntu 22.04/24.04 — продолжаю, возможны нюансы.";;
 esac
 ping -c1 -W3 8.8.8.8 >/dev/null 2>&1 && ok "Интернет есть" || die "Нет интернета."
+
+# ---------- Имя проекта (спрашиваем у пользователя; работает и через curl|bash) ----------
+RAND="n8n-$(openssl rand -hex 3 2>/dev/null || echo $RANDOM)"
+PROJECT=""
+if [ -e /dev/tty ]; then
+  printf "\n  Название проекта латиницей (Enter — выберу автоматически): " > /dev/tty
+  read -r PROJECT < /dev/tty 2>/dev/null || PROJECT=""
+fi
+# нормализуем: строчные, только a-z 0-9 -, без повторов и краёв
+PROJECT="$(printf '%s' "${PROJECT:-$RAND}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-' | sed 's/-\{2,\}/-/g; s/^-//; s/-$//')"
+[ -z "$PROJECT" ] && PROJECT="$RAND"
+APP_DIR="/opt/$PROJECT"
+ok "Проект: $PROJECT  (каталог $APP_DIR)"
 
 # ---------- 1. Каталог + конфиги (секреты генерятся здесь, на сервере) ----------
 say "Шаг 1/6 — Готовлю каталог и конфиги в $APP_DIR."
@@ -108,7 +119,7 @@ ok "Система обновлена"
 # ---------- 3. Docker ----------
 say "Шаг 3/6 — Ставлю Docker (в нём работают n8n и база)."
 if command -v docker >/dev/null 2>&1; then ok "Docker уже установлен"; else
-  curl -fsSL https://get.docker.com | sh >/dev/null && ok "Docker установлен"
+  curl -fsSL https://get.docker.com | sh >/dev/null 2>&1 && ok "Docker установлен"
 fi
 docker compose version >/dev/null 2>&1 || apt-get install -y -qq docker-compose-plugin
 ok "Docker Compose готов"
@@ -139,7 +150,7 @@ echo "  │  ГОТОВО. n8n доступен:  http://${IP}:5678"
 echo "  │  Открой в браузере и создай первый аккаунт (это твой логин+пароль)."
 echo "  └──────────────────────────────────────────────"
 echo
-echo "  Файлы лежат в: $APP_DIR   (.env с секретами — сохрани копию в надёжное место)"
-echo "  HTTPS + домен и жёсткая безопасность (ключи, закрыть root) — это Phase 2, отдельно."
+echo "  Проект: $PROJECT   Файлы: $APP_DIR   (.env с секретами — сохрани копию)"
+echo "  HTTPS+домен и усиленная безопасность (вход по ключу, закрыть root) — отдельным шагом."
 echo
-ok "Phase 1 завершена."
+ok "Установка завершена."
